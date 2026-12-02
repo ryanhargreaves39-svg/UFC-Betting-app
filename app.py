@@ -103,9 +103,9 @@ def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
     pmb = xgb_m.predict_proba(build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0))[0]
     return pa, pb, da, db, evaluate_market_edge(pa, da, db), evaluate_market_edge(pb, db, da), up[up["fighter_id"] == fa].iloc[0], up[up["fighter_id"] == fb].iloc[0], pma, pmb
 
-def render_side(col, name, rs, pw, ed, pm, dec_odds):
+def render_side(col, name, rs, pw, ed, pm, dec_odds, book=""):
     with col:
-        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}{f' ({book})' if book and book not in ('nan','Manual','None','') else ''}</div>", unsafe_allow_html=True)
         ph = fetch_photo(name)
         if ph:
             st.markdown(
@@ -146,9 +146,9 @@ def match_name(q: str) -> str | None:
     m = [f for f in fighters if ql in f.lower()]
     return m[0] if len(m) == 1 else None
 
-def render_debut_side(col, name, dec_odds):
+def render_debut_side(col, name, dec_odds, book=""):
     with col:
-        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}{f' ({book})' if book and book not in ('nan','Manual','None','') else ''}</div>", unsafe_allow_html=True)
         ph = fetch_photo(name)
         if ph: st.markdown(f'<div style="height:210px;width:100%;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(circle at 50% 85%, #2a1215 0%, #111318 75%);border:1px solid #2b3040;border-radius:12px;overflow:hidden;margin-bottom:8px;"><img src="{ph}" style="max-height:205px;max-width:100%;object-fit:contain;"></div>', unsafe_allow_html=True)
         else: st.markdown(f'<div style="height:210px;width:100%;display:flex;align-items:center;justify-content:center;background:#111318;border:1px solid #2b3040;border-radius:12px;margin-bottom:8px;"><div class="avatar-box">{"".join(w[0] for w in name.split()[:2]).upper()}</div></div>', unsafe_allow_html=True)
@@ -162,10 +162,10 @@ def render_bout_card(r):
     with st.container(border=True):
         st.markdown(f"### {fa_raw} vs. {fb_raw} — **{rnd_lbl}**")
         if not fa_q or not fb_q:
-            ca, cb = st.columns(2); render_debut_side(ca, fa_raw, da); render_debut_side(cb, fb_raw, db)
+            ca, cb = st.columns(2); render_debut_side(ca, fa_raw, da, str(r.get("book_a",""))); render_debut_side(cb, fb_raw, db, str(r.get("book_b","")))
             st.caption("Model odds skipped: one or both fighters have no prior UFCStats history."); return
         pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, da, db, int(r.get("five_round", 0)))
-        ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da); render_side(cb, fb_q, rb, pb, eb, pmb, db)
+        ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da, str(r.get("book_a",""))); render_side(cb, fb_q, rb, pb, eb, pmb, db, str(r.get("book_b","")))
         st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
 
 page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
@@ -181,8 +181,8 @@ if page == "Best Bets (+EV)":
         if not fa_q or not fb_q: continue
         pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, float(r["odds_a"]), float(r["odds_b"]), int(r.get("five_round", 0)))
         if int(ra["ufc_fights"]) < min_fights or int(rb["ufc_fights"]) < min_fights: continue
-        for side, opp, pw, odds, ed, pm, rs, ro in [
-            (fa_q, fb_q, pa, da, ea, pma, ra, rb), (fb_q, fa_q, pb, db, eb, pmb, rb, ra)
+        for side, opp, pw, odds, ed, pm, rs, ro, bk in [
+            (fa_q, fb_q, pa, da, ea, pma, ra, rb, str(r.get("book_a",""))), (fb_q, fa_q, pb, db, eb, pmb, rb, ra, str(r.get("book_b","")))
         ]:
             ev_pct = (pw * odds - 1.0) * 100.0
             if ed["edge_A"] * 100.0 >= min_edge_pct and ev_pct > 0:
@@ -195,7 +195,7 @@ if page == "Best Bets (+EV)":
                 top_m = ["KO/TKO", "Submission", "Decision"][int(pm.argmax())]
                 picks.append({
                     "Card": r.get("card_tier", "Main Card"), "Pick": side, "Opponent": opp,
-                    "Odds": round(odds, 2), "Model %": round(pw * 100, 1),
+                    "Odds": round(odds, 2), "Book": bk if bk not in ("nan","None","") else "Manual", "Model %": round(pw * 100, 1),
                     "Mkt %": round(ed["no_vig_prob_A"] * 100, 1), "Edge %": round(ed["edge_A"] * 100, 1),
                     "EV %": round(ev_pct, 1), "Kelly %": ed["kelly_stake_pct"],
                     "Best Method": f"{top_m} ({pm.max()*100:.0f}%)", "Key Edges": ", ".join(reasons) or "Balanced matchup gap",
