@@ -80,6 +80,7 @@ with st.sidebar:
 if banner_url.strip(): st.image(banner_url.strip(), width="stretch")
 st.markdown(f'<div class="hero"><h1>{ev_title}</h1><p>{ev_sub}</p></div>', unsafe_allow_html=True)
 
+@st.cache_data(show_spinner='Scoring card...')
 def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
     da, db = to_dec(oa), to_dec(ob)
     la, lb = df[df["fighter_id"] == fa].iloc[-1].copy(), df[df["fighter_id"] == fb].iloc[-1].copy()
