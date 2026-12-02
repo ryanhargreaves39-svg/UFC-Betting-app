@@ -1,0 +1,187 @@
+import re, joblib, requests
+import pandas as pd
+import streamlit as st
+from bs4 import BeautifulSoup
+from ufc_features import FEATURE_COLS, build_fighter_history, fit_predict_style_history, build_matchup_matrix, evaluate_market_edge
+from predict_fight import CACHE_FILE, LOG_FILE, train_and_cache, to_dec, style_name, log_bet_if_signal
+
+st.set_page_config(page_title="UFC Betting Model", page_icon="🥊", layout="wide")
+st.markdown("""<style>
+.hero{background:linear-gradient(135deg,#111318,#2a0a0d 60%,#111318);padding:20px 26px;border-radius:14px;border:1px solid #d20a0a55;margin-bottom:16px}
+.hero h1{color:#fff;margin:0;font-size:1.9rem} .hero p{color:#d0d4dc;margin:4px 0 0;font-size:.95rem}
+.tape-card{background:#161922;border:1px solid #2b3040;border-radius:12px;padding:14px 18px;margin-bottom:10px;line-height:1.55}
+.tape-name{font-size:1.15rem;font-weight:700;color:#fff} .tape-sub{font-size:.82rem;color:#9aa4b2;margin-bottom:6px}
+.avatar-box{width:96px;height:96px;border-radius:50%;background:#232836;display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700;color:#e2e8f0;border:2px solid #d20a0a}
+</style>""", unsafe_allow_html=True)
+
+@st.cache_resource
+def load_bundle():
+    return joblib.load(CACHE_FILE) if CACHE_FILE.exists() else train_and_cache("ufc_fights_10y.csv")
+
+@st.cache_data(ttl=86400)
+def fetch_photo(name: str) -> str | None:
+    # 1. Official UFC fight-kit headshots via ESPN MMA public search API
+    try:
+        er = requests.get(
+            "https://site.web.api.espn.com/apis/common/v3/search",
+            params={"query": name, "limit": 5, "type": "player"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=5,
+        )
+        if er.status_code == 200:
+            for item in er.json().get("items", []):
+                if item.get("sport") == "mma" or "mma" in str(item.get("league", "")).lower():
+                    pid = item.get("id")
+                    if pid:
+                        return f"https://a.espncdn.com/i/headshots/mma/players/full/{pid}.png"
+    except Exception:
+        pass
+
+    # 2. UFC.com athlete profile fallback
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    hdrs = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"}
+    try:
+        r = requests.get(f"https://www.ufc.com/athlete/{slug}", headers=hdrs, timeout=5)
+        if r.status_code == 200:
+            for img in BeautifulSoup(r.text, "html.parser").select("img"):
+                c = img.get("src") or img.get("data-src") or ""
+                if any(k in c.lower() for k in ("athlete_bio", "headshot", "s3/files/styles")) and "logo" not in c.lower():
+                    return c if c.startswith("http") else f"https://www.ufc.com{c}"
+    except Exception:
+        pass
+    return None
+
+
+@st.cache_data(ttl=86400)
+def fetch_pro_wld(name: str) -> str | None:
+    try:
+        r = requests.get("https://site.web.api.espn.com/apis/common/v3/search", params={"query": name, "limit": 5, "type": "player"}, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
+        for it in (r.json().get("items", []) if r.status_code == 200 else []):
+            if it.get("sport") == "mma":
+                ar = requests.get(f"https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/athletes/{it['id']}", headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
+                if ar.status_code == 200 and ar.json().get("athlete", {}).get("recordSummary"): return ar.json()["athlete"]["recordSummary"]
+    except Exception: pass
+    return None
+
+def fmt_ht(inches: float) -> str:
+    ft, rem = divmod(int(round(inches)), 12)
+    return f"{ft}' {rem}\""
+
+bundle = load_bundle()
+df, hist, elos, lr, xgb, platt, xgb_m = bundle["df"], bundle["hist"], bundle["elos"], bundle["lr"], bundle["xgb"], bundle["platt"], bundle["xgb_m"]
+fighters = sorted(df["fighter_id"].unique())
+with st.sidebar:
+    st.header("Event Banner")
+    ev_title = st.text_input("Event Title", "UFC Fight Night: Adesanya vs. Magomedov")
+    ev_sub = st.text_input("Date & Location", "December 5, 2026 • Riyadh, Saudi Arabia")
+    banner_url = st.text_input("Optional Banner Image URL", "")
+
+if banner_url.strip(): st.image(banner_url.strip(), width="stretch")
+st.markdown(f'<div class="hero"><h1>{ev_title}</h1><p>{ev_sub}</p></div>', unsafe_allow_html=True)
+
+def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
+    da, db = to_dec(oa), to_dec(ob)
+    la, lb = df[df["fighter_id"] == fa].iloc[-1].copy(), df[df["fighter_id"] == fb].iloc[-1].copy()
+    today = pd.Timestamp.now().normalize()
+    wc = str(lb["weight_class"]).replace("UFC ", "").replace(" Title", "").strip()
+    if wc == "Unknown": wc = str(la["weight_class"]).replace("UFC ", "").replace(" Title", "").strip()
+    for r, opp, oe in [(la, fb, elos.get(fb, 1500.0)), (lb, fa, elos.get(fa, 1500.0))]:
+        r["age"] = round(float(r["age"]) + max(0, (today - pd.Timestamp(r["event_date"])).days) / 365.25, 2)
+        r["fight_id"], r["event_date"], r["opp_id"], r["weight_class"], r["is_five_round"], r["opp_pre_elo"], r["win"] = "UPCOMING", today, opp, wc, five_rnd, oe, 0
+    df_sub = df[df["weight_class"].isin({la["weight_class"], lb["weight_class"], wc}) | df["fighter_id"].isin([fa, fb])]
+    up = fit_predict_style_history(hist, build_fighter_history(pd.concat([df_sub, pd.DataFrame([la, lb])], ignore_index=True)))
+    up = up[up["fight_id"] == "UPCOMING"]
+    Xp = build_matchup_matrix(up)[FEATURE_COLS].fillna(0)
+    pa = float(platt.predict_proba((0.5 * lr.predict_proba(Xp)[:, 1] + 0.5 * xgb.predict_proba(Xp)[:, 1]).reshape(-1, 1))[:, 1][0])
+    pb = 1.0 - pa
+    pma = xgb_m.predict_proba(Xp)[0]
+    pmb = xgb_m.predict_proba(build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0))[0]
+    return pa, pb, da, db, evaluate_market_edge(pa, da, db), evaluate_market_edge(pb, db, da), up[up["fighter_id"] == fa].iloc[0], up[up["fighter_id"] == fb].iloc[0], pma, pmb
+
+def render_side(col, name, rs, pw, ed, pm, dec_odds):
+    with col:
+        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}</div>", unsafe_allow_html=True)
+        ph = fetch_photo(name)
+        if ph:
+            st.markdown(
+                f'<div style="height:210px;width:100%;display:flex;align-items:flex-end;justify-content:center;'
+                f'background:radial-gradient(circle at 50% 85%, #2a1215 0%, #111318 75%);'
+                f'border:1px solid #2b3040;border-radius:12px;overflow:hidden;margin-bottom:8px;">'
+                f'<img src="{ph}" style="max-height:205px;max-width:100%;object-fit:contain;"></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            inits = "".join(w[0] for w in name.split()[:2]).upper()
+            st.markdown(
+                f'<div style="height:210px;width:100%;display:flex;align-items:center;justify-content:center;'
+                f'background:#111318;border:1px solid #2b3040;border-radius:12px;margin-bottom:8px;">'
+                f'<div class="avatar-box">{inits}</div></div>',
+                unsafe_allow_html=True,
+            )
+        st.markdown(
+            f'<div class="tape-card"><div class="tape-name">{name}</div>'
+            f'<div class="tape-sub">Record: {fetch_pro_wld(name) or f'{int(df[df["fighter_id"]==name]["win"].sum())}-{int((df["fighter_id"]==name).sum()-df[df["fighter_id"]==name]["win"].sum())}-0 (UFC)'} • Elo {elos.get(name,1500):.0f} • {style_name(rs)} • {int(rs["ufc_fights"])} UFC Fights</div>'
+            f'<div><b>Ht:</b> {fmt_ht(rs["height_in"])} &nbsp;|&nbsp; <b>Rch:</b> {rs["reach_in"]:.0f}" &nbsp;|&nbsp; '
+            f'<b>Age:</b> {rs["age"]:.1f} &nbsp;|&nbsp; <b>{rs.get("stance","Orthodox")}</b></div>'
+            f'<div><b>SLpM:</b> {rs["pre_slpm"]:.2f} &nbsp;|&nbsp; <b>StrDef:</b> {rs["pre_str_def"]*100:.0f}% &nbsp;|&nbsp; '
+            f'<b>TD/15m:</b> {rs["pre_td_15m"]:.2f} &nbsp;|&nbsp; <b>TDDef:</b> {rs["pre_td_def"]*100:.0f}%</div></div>',
+            unsafe_allow_html=True,
+        )
+        st.metric("Win Prob", f"{pw*100:.1f}%", f"Edge {ed['edge_A']*100:+.1f}% | Kelly {ed['kelly_stake_pct']:.2f}%")
+        methods = ["KO/TKO", "Submission", "Decision"]
+        best_idx = int(pm.argmax())
+        st.markdown(f"**Expected Win Method:** {methods[best_idx]} ({pm[best_idx]*100:.0f}% if wins)")
+        st.caption(f"KO/TKO {pw*pm[0]*100:.1f}% • Sub {pw*pm[1]*100:.1f}% • Dec {pw*pm[2]*100:.1f}%")
+
+
+def match_name(q: str) -> str | None:
+    ql = q.strip().lower()
+    for f in fighters:
+        if f.lower() == ql: return f
+    m = [f for f in fighters if ql in f.lower()]
+    return m[0] if len(m) == 1 else None
+
+def render_debut_side(col, name, dec_odds):
+    with col:
+        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}</div>", unsafe_allow_html=True)
+        ph = fetch_photo(name)
+        if ph: st.markdown(f'<div style="height:210px;width:100%;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(circle at 50% 85%, #2a1215 0%, #111318 75%);border:1px solid #2b3040;border-radius:12px;overflow:hidden;margin-bottom:8px;"><img src="{ph}" style="max-height:205px;max-width:100%;object-fit:contain;"></div>', unsafe_allow_html=True)
+        else: st.markdown(f'<div style="height:210px;width:100%;display:flex;align-items:center;justify-content:center;background:#111318;border:1px solid #2b3040;border-radius:12px;margin-bottom:8px;"><div class="avatar-box">{"".join(w[0] for w in name.split()[:2]).upper()}</div></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="tape-card"><div class="tape-name">{name}</div><div class="tape-sub">Record: {fetch_pro_wld(name) or "N/A"} • UFC Debut / No prior UFCStats box score</div></div>', unsafe_allow_html=True)
+
+def render_bout_card(r):
+    fa_raw, fb_raw = str(r["fighter_a"]).strip(), str(r["fighter_b"]).strip()
+    fa_q, fb_q = match_name(fa_raw), match_name(fb_raw)
+    da, db = to_dec(float(r["odds_a"])), to_dec(float(r["odds_b"]))
+    rnd_lbl = "5 Rounds" if int(r.get("five_round", 0)) else "3 Rounds"
+    with st.container(border=True):
+        st.markdown(f"### {fa_raw} vs. {fb_raw} — **{rnd_lbl}**")
+        if not fa_q or not fb_q:
+            ca, cb = st.columns(2); render_debut_side(ca, fa_raw, da); render_debut_side(cb, fb_raw, db)
+            st.caption("Model odds skipped: one or both fighters have no prior UFCStats history."); return
+        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, da, db, int(r.get("five_round", 0)))
+        ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da); render_side(cb, fb_q, rb, pb, eb, pmb, db)
+        st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
+
+page = st.radio("Page", ["Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
+cdf = pd.read_csv("upcoming_card.csv") if pd.io.common.file_exists("upcoming_card.csv") else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
+if "card_tier" not in cdf.columns: cdf["card_tier"] = "Main Card"
+if page in ("Main Card", "Prelims"):
+    with st.expander("Edit / Add Fights on Card"):
+        ed = st.data_editor(cdf, num_rows="dynamic", width="stretch")
+        if st.button("Save Card"): ed.to_csv("upcoming_card.csv", index=False); cdf = ed; st.success("Saved!")
+    for _, r in cdf[cdf["card_tier"].astype(str).str.strip().str.lower() == page.lower()].iterrows(): render_bout_card(r)
+elif page == "Single Matchup":
+    c1, c2 = st.columns(2)
+    fa = c1.selectbox("Fighter A", fighters, index=fighters.index("Israel Adesanya") if "Israel Adesanya" in fighters else 0)
+    fb = c2.selectbox("Fighter B", fighters, index=fighters.index("Shara Magomedov") if "Shara Magomedov" in fighters else 1)
+    oa, ob = c1.number_input("Odds A", value=1.60, step=0.05), c2.number_input("Odds B", value=2.36, step=0.05)
+    f5 = int(st.checkbox("5-Round Fight", value=True))
+    if fa != fb:
+        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa, fb, oa, ob, f5)
+        ca, cb = st.columns(2); render_side(ca, fa, ra, pa, ea, pma, da); render_side(cb, fb, rb, pb, eb, pmb, db)
+        st.progress(pa, text=f"{fa} {pa*100:.1f}% — {pb*100:.1f}% {fb}")
+        if st.button("Log +EV Bet", type="primary") and (ea["bet_signal"] or eb["bet_signal"]): log_bet_if_signal(fa, fb, pa, pb, da, db, ea, eb); st.success("Logged!")
+elif page == "Bet Log & CLV" and LOG_FILE.exists():
+    edl = st.data_editor(pd.read_csv(LOG_FILE), num_rows="dynamic", width="stretch")
+    if st.button("Save Bet Log"): edl.to_csv(LOG_FILE, index=False); st.success("Saved!")

@@ -1,0 +1,17 @@
+.venv/
+scrape_ufc_stats/
+__pycache__/
+*.pyc
+fix_*.py
+add_*.py
+verify_*.py
+upgrade_*.py
+apply_*.py
+speedup_*.py
+patch_*.py
+fast_predict.py
+streamlit.log
+*.tar.gz
+p1.py
+p2.py
+p3.py
