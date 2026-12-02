@@ -72,10 +72,14 @@ bundle = load_bundle()
 df, hist, elos, lr, xgb, platt, xgb_m = bundle["df"], bundle["hist"], bundle["elos"], bundle["lr"], bundle["xgb"], bundle["platt"], bundle["xgb_m"]
 fighters = sorted(df["fighter_id"].unique())
 with st.sidebar:
-    st.header("Event Banner")
-    ev_title = st.text_input("Event Title", "UFC Fight Night: Adesanya vs. Magomedov")
-    ev_sub = st.text_input("Date & Location", "December 5, 2026 • Riyadh, Saudi Arabia")
-    banner_url = st.text_input("Optional Banner Image URL", "")
+    st.header("Event Selector")
+    ev_choice = st.radio("Card", ["UFC Saudi Arabia (Dec 5)", "UFC 335 (Dec 12)"])
+    is_335 = "335" in ev_choice
+    active_csv = "ufc_335.csv" if is_335 else active_csv
+    ev_title = st.text_input("Event Title", "UFC 335: Oliveira vs. Lopes" if is_335 else "UFC Fight Night: Adesanya vs. Magomedov")
+    ev_sub = st.text_input("Date & Location", "December 12, 2026 • Las Vegas, NV" if is_335 else "December 5, 2026 • Riyadh, Saudi Arabia")
+    def_ban = "https://ufc.com/images/styles/background_image_sm/s3/2026-11/121226-ufc-335-oliveira-vs-lopes-EVENT-ART.jpg?h=d1cb525d&itok=LbXfZbZO" if is_335 else "https://ufc.com/images/styles/background_image_sm/s3/2026-11/120526-ufc-fight-night-adesanya-vs-magomedov-EVENT-ART.jpg?h=d1cb525d&itok=XqunhUDk"
+    banner_url = st.text_input("Banner Image URL", def_ban)
 
 if banner_url.strip(): st.image(banner_url.strip(), width="stretch")
 st.markdown(f'<div class="hero"><h1>{ev_title}</h1><p>{ev_sub}</p></div>', unsafe_allow_html=True)
@@ -165,8 +169,8 @@ def render_bout_card(r):
         ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da); render_side(cb, fb_q, rb, pb, eb, pmb, db)
         st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
 
-page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "UFC 335", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
-cdf = pd.read_csv("upcoming_card.csv") if pd.io.common.file_exists("upcoming_card.csv") else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
+page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
+cdf = pd.read_csv(active_csv) if pd.io.common.file_exists(active_csv) else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
 if "card_tier" not in cdf.columns: cdf["card_tier"] = "Main Card"
 if page == "Best Bets (+EV)":
     st.subheader("Top Ranked +EV Plays")
@@ -210,15 +214,8 @@ elif page == "Best Bets (+EV)":
 elif page in ("Main Card", "Prelims"):
     with st.expander("Edit / Add Fights on Card"):
         ed = st.data_editor(cdf, num_rows="dynamic", width="stretch")
-        if st.button("Save Card"): ed.to_csv("upcoming_card.csv", index=False); cdf = ed; st.success("Saved!")
+        if st.button("Save Card"): ed.to_csv(active_csv, index=False); cdf = ed; st.success("Saved!")
     for _, r in cdf[cdf["card_tier"].astype(str).str.strip().str.lower() == page.lower()].iterrows(): render_bout_card(r)
-elif page == "UFC 335":
-    st.image("https://ufc.com/images/styles/background_image_sm/s3/2026-11/121226-ufc-335-oliveira-vs-lopes-EVENT-ART.jpg?h=d1cb525d&itok=LbXfZbZO", width="stretch")
-    u35 = pd.read_csv("ufc_335.csv") if pd.io.common.file_exists("ufc_335.csv") else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
-    with st.expander("Edit / Update UFC 335 Odds"):
-        ed35 = st.data_editor(u35, num_rows="dynamic", width="stretch")
-        if st.button("Save UFC 335"): ed35.to_csv("ufc_335.csv", index=False); u35 = ed35; st.success("Saved!")
-    for _, r in u35.iterrows(): render_bout_card(r)
 elif page == "Single Matchup":
     c1, c2 = st.columns(2)
     fa = c1.selectbox("Fighter A", fighters, index=fighters.index("Israel Adesanya") if "Israel Adesanya" in fighters else 0)
