@@ -1,3 +1,4 @@
+from best_bets import render_best_bets
 import re, joblib, requests
 import pandas as pd
 import streamlit as st
@@ -203,6 +204,8 @@ if page == "Best Bets (+EV)":
     else:
         st.info("No fights meet your minimum UFC fight count and edge threshold.")
 
+elif page == "Best Bets (+EV)":
+    render_best_bets(cdf, match_name, score_bout, elos)
 elif page in ("Main Card", "Prelims"):
     with st.expander("Edit / Add Fights on Card"):
         ed = st.data_editor(cdf, num_rows="dynamic", width="stretch")
