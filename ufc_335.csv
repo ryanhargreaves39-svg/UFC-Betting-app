@@ -1,10 +1,10 @@
-fighter_a,fighter_b,odds_a,odds_b,five_round,card_tier
-Charles Oliveira,Diego Lopes,1.67,2.25,1,Main Card
-Alex Pereira,Sergei Pavlovich,2.60,1.53,0,Main Card
-Brandon Moreno,Charles Johnson,1.90,1.90,0,Main Card
-Damian Pinas,Baisangur Susurkaev,1.90,1.90,0,Main Card
-Kyler Phillips,Ethyn Ewing,1.90,1.90,0,Main Card
-Quentin Pasley,Junior Tafa,1.90,1.90,0,Prelims
-Jacqueline Cavalcanti,Michelle Montague,1.90,1.90,0,Prelims
-Roque Conceicao,Nilson Rojas,1.90,1.90,0,Prelims
-Chase Hooper,Chris Padilla,1.90,1.90,0,Prelims
+fighter_a,fighter_b,odds_a,odds_b,five_round,card_tier,book_a,book_b
+Charles Oliveira,Diego Lopes,1.67,2.25,1,Main Card,Manual,Manual
+Alex Pereira,Sergei Pavlovich,2.6,1.53,0,Main Card,Manual,Manual
+Brandon Moreno,Charles Johnson,1.9,1.9,0,Main Card,Manual,Manual
+Damian Pinas,Baisangur Susurkaev,1.9,1.9,0,Main Card,Manual,Manual
+Kyler Phillips,Ethyn Ewing,1.9,1.9,0,Main Card,Manual,Manual
+Quentin Pasley,Junior Tafa,1.9,1.9,0,Prelims,Manual,Manual
+Jacqueline Cavalcanti,Michelle Montague,1.9,1.9,0,Prelims,Manual,Manual
+Roque Conceicao,Nilson Rojas,1.9,1.9,0,Prelims,Manual,Manual
+Chase Hooper,Chris Padilla,1.9,1.9,0,Prelims,Manual,Manual

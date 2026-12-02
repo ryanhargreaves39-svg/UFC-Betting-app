@@ -1,14 +1,14 @@
-fighter_a,fighter_b,odds_a,odds_b,five_round,card_tier
-Israel Adesanya,Shara Magomedov,1.60,2.36,1,Main Card
-Ian Machado Garry,Yaroslav Amosov,1.59,2.45,1,Main Card
-Luke Riley,Gabriel Santos,1.70,2.14,0,Main Card
-Levan Chokheli,Islam Dulatov,2.45,1.56,0,Main Card
-Mairon Santos,Akbar Abdullaev,3.25,1.32,0,Main Card
-Magomed Tuchalov,Ion Cutelaba,1.57,2.40,0,Main Card
-Uran Satybaldiev,Ivan Gnizditskiy,1.74,2.15,0,Prelims
-Abdul Hussein,Hecher Sosa,1.56,2.50,0,Prelims
-Mateusz Rebecki,Elves Brener,1.74,2.15,0,Prelims
-Modestino Rodrigues,Matthieu Duclos,2.10,1.77,0,Prelims
-Bruno Silva,Jafel Filho,2.15,1.71,0,Prelims
-Pavel Andrusca,Mahammadali Osmanli,1.74,2.15,0,Prelims
-Marco Tulio,JunYong Park,1.54,2.55,0,Prelims
+fighter_a,fighter_b,odds_a,odds_b,five_round,card_tier,book_a,book_b
+Israel Adesanya,Shara Magomedov,1.6,2.36,1,Main Card,Manual,Manual
+Ian Machado Garry,Yaroslav Amosov,1.59,2.45,1,Main Card,Manual,Manual
+Luke Riley,Gabriel Santos,1.7,2.14,0,Main Card,Manual,Manual
+Levan Chokheli,Islam Dulatov,2.45,1.56,0,Main Card,Manual,Manual
+Mairon Santos,Akbar Abdullaev,3.25,1.32,0,Main Card,Manual,Manual
+Magomed Tuchalov,Ion Cutelaba,1.57,2.4,0,Main Card,Manual,Manual
+Uran Satybaldiev,Ivan Gnizditskiy,1.74,2.15,0,Prelims,Manual,Manual
+Abdul Hussein,Hecher Sosa,1.56,2.5,0,Prelims,Manual,Manual
+Mateusz Rebecki,Elves Brener,1.74,2.16,0,Prelims,Manual,Sportsbet
+Modestino Rodrigues,Matthieu Duclos,2.18,1.77,0,Prelims,Sportsbet,Manual
+Bruno Silva,Jafel Filho,2.18,1.71,0,Prelims,Sportsbet,Manual
+Pavel Andrusca,Mahammadali Osmanli,1.74,2.15,0,Prelims,Manual,Manual
+Marco Tulio,JunYong Park,1.57,2.55,0,Prelims,Sportsbet,Manual
