@@ -163,10 +163,47 @@ def render_bout_card(r):
         ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da); render_side(cb, fb_q, rb, pb, eb, pmb, db)
         st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
 
-page = st.radio("Page", ["Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
+page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
 cdf = pd.read_csv("upcoming_card.csv") if pd.io.common.file_exists("upcoming_card.csv") else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
 if "card_tier" not in cdf.columns: cdf["card_tier"] = "Main Card"
-if page in ("Main Card", "Prelims"):
+if page == "Best Bets (+EV)":
+    st.subheader("Top Ranked +EV Plays")
+    min_fights = st.slider("Minimum prior UFC fights per fighter (filters out low-sample traps)", 0, 5, 2)
+    min_edge_pct = st.slider("Minimum Edge %", 1.0, 10.0, 4.0, 0.5)
+    picks = []
+    for _, r in cdf.iterrows():
+        fa_q, fb_q = match_name(str(r["fighter_a"])), match_name(str(r["fighter_b"]))
+        if not fa_q or not fb_q: continue
+        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, float(r["odds_a"]), float(r["odds_b"]), int(r.get("five_round", 0)))
+        if int(ra["ufc_fights"]) < min_fights or int(rb["ufc_fights"]) < min_fights: continue
+        for side, opp, pw, odds, ed, pm, rs, ro in [
+            (fa_q, fb_q, pa, da, ea, pma, ra, rb), (fb_q, fa_q, pb, db, eb, pmb, rb, ra)
+        ]:
+            ev_pct = (pw * odds - 1.0) * 100.0
+            if ed["edge_A"] * 100.0 >= min_edge_pct and ev_pct > 0:
+                reasons = []
+                if elos.get(side, 1500) - elos.get(opp, 1500) >= 25: reasons.append(f"Elo +{elos.get(side,1500)-elos.get(opp,1500):.0f}")
+                if ro["age"] - rs["age"] >= 2.0: reasons.append(f"{ro['age']-rs['age']:.1f} yrs younger")
+                if rs["reach_in"] - ro["reach_in"] >= 2.0: reasons.append(f"+{rs['reach_in']-ro['reach_in']:.0f}\" reach")
+                if rs["pre_ctrl_pct"] - ro["pre_ctrl_pct"] >= 0.04: reasons.append("Control edge")
+                if rs["pre_slpm"] - ro["pre_slpm"] >= 0.6: reasons.append("Striking pace")
+                top_m = ["KO/TKO", "Submission", "Decision"][int(pm.argmax())]
+                picks.append({
+                    "Card": r.get("card_tier", "Main Card"), "Pick": side, "Opponent": opp,
+                    "Odds": round(odds, 2), "Model %": round(pw * 100, 1),
+                    "Mkt %": round(ed["no_vig_prob_A"] * 100, 1), "Edge %": round(ed["edge_A"] * 100, 1),
+                    "EV %": round(ev_pct, 1), "Kelly %": ed["kelly_stake_pct"],
+                    "Best Method": f"{top_m} ({pm.max()*100:.0f}%)", "Key Edges": ", ".join(reasons) or "Balanced matchup gap",
+                })
+    if picks:
+        best_df = pd.DataFrame(picks).sort_values(["EV %", "Edge %"], ascending=False).reset_index(drop=True)
+        st.dataframe(best_df, width="stretch", hide_index=True)
+        top = best_df.iloc[0]
+        st.success(f"Top Play: **{top['Pick']} @ {top['Odds']:.2f}** — **+{top['EV %']:.1f}% EV** ({top['Edge %']:+.1f}% edge, Kelly {top['Kelly %']:.2f}%) • {top['Best Method']}")
+    else:
+        st.info("No fights meet your minimum UFC fight count and edge threshold.")
+
+elif page in ("Main Card", "Prelims"):
     with st.expander("Edit / Add Fights on Card"):
         ed = st.data_editor(cdf, num_rows="dynamic", width="stretch")
         if st.button("Save Card"): ed.to_csv("upcoming_card.csv", index=False); cdf = ed; st.success("Saved!")
