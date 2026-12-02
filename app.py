@@ -165,7 +165,7 @@ def render_bout_card(r):
         ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da); render_side(cb, fb_q, rb, pb, eb, pmb, db)
         st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
 
-page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
+page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "UFC 335", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
 cdf = pd.read_csv("upcoming_card.csv") if pd.io.common.file_exists("upcoming_card.csv") else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
 if "card_tier" not in cdf.columns: cdf["card_tier"] = "Main Card"
 if page == "Best Bets (+EV)":
@@ -212,6 +212,13 @@ elif page in ("Main Card", "Prelims"):
         ed = st.data_editor(cdf, num_rows="dynamic", width="stretch")
         if st.button("Save Card"): ed.to_csv("upcoming_card.csv", index=False); cdf = ed; st.success("Saved!")
     for _, r in cdf[cdf["card_tier"].astype(str).str.strip().str.lower() == page.lower()].iterrows(): render_bout_card(r)
+elif page == "UFC 335":
+    st.image("https://ufc.com/images/styles/background_image_sm/s3/2026-11/121226-ufc-335-oliveira-vs-lopes-EVENT-ART.jpg?h=d1cb525d&itok=LbXfZbZO", width="stretch")
+    u35 = pd.read_csv("ufc_335.csv") if pd.io.common.file_exists("ufc_335.csv") else pd.DataFrame(columns=["fighter_a","fighter_b","odds_a","odds_b","five_round","card_tier"])
+    with st.expander("Edit / Update UFC 335 Odds"):
+        ed35 = st.data_editor(u35, num_rows="dynamic", width="stretch")
+        if st.button("Save UFC 335"): ed35.to_csv("ufc_335.csv", index=False); u35 = ed35; st.success("Saved!")
+    for _, r in u35.iterrows(): render_bout_card(r)
 elif page == "Single Matchup":
     c1, c2 = st.columns(2)
     fa = c1.selectbox("Fighter A", fighters, index=fighters.index("Israel Adesanya") if "Israel Adesanya" in fighters else 0)
