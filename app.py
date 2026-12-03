@@ -76,9 +76,9 @@ with st.sidebar:
     ev_choice = st.radio("Card", ["UFC Saudi Arabia (Dec 5)", "UFC 335 (Dec 12)"])
     is_335 = "335" in ev_choice
     active_csv = "ufc_335.csv" if is_335 else "upcoming_card.csv"
-    ev_title = st.text_input("Event Title", "UFC 335: Oliveira vs. Lopes" if is_335 else "UFC Fight Night: Adesanya vs. Magomedov")
+    ev_title = st.text_input("Event Title", "UFC 335: Oliveira vs. Lopes" if is_335 else "UFC Fight Night: Adesanya vs. Kopylov")
     ev_sub = st.text_input("Date & Location", "December 12, 2026 • Las Vegas, NV" if is_335 else "December 5, 2026 • Riyadh, Saudi Arabia")
-    def_ban = "https://ufc.com/images/styles/background_image_sm/s3/2026-11/121226-ufc-335-oliveira-vs-lopes-EVENT-ART.jpg?h=d1cb525d&itok=LbXfZbZO" if is_335 else "https://ufc.com/images/styles/background_image_sm/s3/2026-11/120526-ufc-fight-night-adesanya-vs-magomedov-EVENT-ART.jpg?h=d1cb525d&itok=XqunhUDk"
+    def_ban = "https://ufc.com/images/styles/background_image_sm/s3/2026-11/121226-ufc-335-oliveira-vs-lopes-EVENT-ART.jpg?h=d1cb525d&itok=LbXfZbZO" if is_335 else "https://www.ufc.com/s3/files/styles/background_image_sm/s3/2026-12/120526-ufc-fight-night-adesanya-vs-kopylov-TEMP-HERO.jpg?h=d1cb525d&itok=V8ivFZif"
     banner_url = st.text_input("Banner Image URL", def_ban)
 if banner_url.strip(): st.image(banner_url.strip(), width="stretch")
 st.markdown(f'<div class="hero"><h1>{ev_title}</h1><p>{ev_sub}</p></div>', unsafe_allow_html=True)
