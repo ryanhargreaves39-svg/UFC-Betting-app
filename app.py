@@ -132,7 +132,7 @@ def render_side(col, name, rs, pw, ed, pm, dec_odds, book=""):
             f'<b>TD/15m:</b> {rs["pre_td_15m"]:.2f} &nbsp;|&nbsp; <b>TDDef:</b> {rs["pre_td_def"]*100:.0f}%</div></div>',
             unsafe_allow_html=True,
         )
-        st.metric("Win Prob", f"{pw*100:.1f}%", f"Edge {ed['edge_A']*100:+.1f}% | Kelly {ed['kelly_stake_pct']:.2f}%")
+        st.metric("Win Prob", f"{pw*100:.1f}%", f"{ed['edge_A']*100:+.1f}% Edge | Kelly {ed['kelly_stake_pct']:.2f}%")
         methods = ["KO/TKO", "Submission", "Decision"]
         best_idx = int(pm.argmax())
         st.markdown(f"**Expected Win Method:** {methods[best_idx]} ({pm[best_idx]*100:.0f}% if wins)")
