@@ -1,14 +1,14 @@
-fighter_a,fighter_b,odds_a,odds_b,five_round,card_tier,book_a,book_b
-Israel Adesanya,Roman Kopylov,1.57,2.45,1,Main Card,Ladbrokes,Ladbrokes
-Ian Machado Garry,Yaroslav Amosov,1.62,2.4,1,Main Card,Ladbrokes,PointsBet
-Luke Riley,Gabriel Santos,1.74,2.15,0,Main Card,Sportsbet,Ladbrokes
-Levan Chokheli,Islam Dulatov,2.5,1.59,0,Main Card,Ladbrokes,Sportsbet
-Mairon Santos,Akbar Abdullaev,3.57,1.33,0,Main Card,Sportsbet,PointsBet
-Magomed Tuchalov,Ion Cutelaba,1.55,2.5,0,Main Card,PointsBet,PointsBet
-Uran Satybaldiev,Ivan Gnizditskiy,1.77,2.2,0,Prelims,PointsBet,Neds
-Abdul Hussein,Hecher Sosa,1.67,2.48,0,Prelims,PointsBet,Sportsbet
-Mateusz Rebecki,Elves Brener,1.7,2.16,0,Prelims,Sportsbet,Sportsbet
-Modestino Rodrigues,Matthieu Duclos,2.18,1.73,0,Prelims,Sportsbet,PointsBet
-Bruno Silva,Jafel Filho,2.25,1.75,0,Prelims,PointsBet,Neds
-Pavel Andrusca,Mahammadali Osmanli,1.77,2.25,0,Prelims,PointsBet,PointsBet
-Marco Tulio,JunYong Park,1.57,2.5,0,Prelims,Sportsbet,PointsBet
+fighter_a,fighter_b,odds_a,odds_b,five_round,card_tier,book_a,book_b,short_notice_a,short_notice_b
+Israel Adesanya,Roman Kopylov,1.57,2.45,1,Main Card,Ladbrokes,Ladbrokes,0,1
+Ian Machado Garry,Yaroslav Amosov,1.62,2.4,1,Main Card,Ladbrokes,PointsBet,0,0
+Luke Riley,Gabriel Santos,1.74,2.15,0,Main Card,Sportsbet,Ladbrokes,0,0
+Levan Chokheli,Islam Dulatov,2.5,1.59,0,Main Card,Ladbrokes,Sportsbet,0,0
+Mairon Santos,Akbar Abdullaev,3.57,1.33,0,Main Card,Sportsbet,PointsBet,0,0
+Magomed Tuchalov,Ion Cutelaba,1.55,2.5,0,Main Card,PointsBet,PointsBet,0,0
+Uran Satybaldiev,Ivan Gnizditskiy,1.77,2.2,0,Prelims,PointsBet,Neds,0,0
+Abdul Hussein,Hecher Sosa,1.67,2.48,0,Prelims,PointsBet,Sportsbet,0,0
+Mateusz Rebecki,Elves Brener,1.7,2.16,0,Prelims,Sportsbet,Sportsbet,0,0
+Modestino Rodrigues,Matthieu Duclos,2.18,1.73,0,Prelims,Sportsbet,PointsBet,0,0
+Bruno Silva,Jafel Filho,2.25,1.75,0,Prelims,PointsBet,Neds,0,0
+Pavel Andrusca,Mahammadali Osmanli,1.77,2.25,0,Prelims,PointsBet,PointsBet,0,0
+Marco Tulio,JunYong Park,1.57,2.5,0,Prelims,Sportsbet,PointsBet,0,0

@@ -1,3 +1,4 @@
+import numpy as np
 from best_bets import render_best_bets
 import re, joblib, requests
 import pandas as pd
@@ -84,7 +85,7 @@ if banner_url.strip(): st.image(banner_url.strip(), width="stretch")
 st.markdown(f'<div class="hero"><h1>{ev_title}</h1><p>{ev_sub}</p></div>', unsafe_allow_html=True)
 
 @st.cache_data(show_spinner='Scoring card...')
-def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
+def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int, sn_a: int = 0, sn_b: int = 0):
     da, db = to_dec(oa), to_dec(ob)
     la, lb = df[df["fighter_id"] == fa].iloc[-1].copy(), df[df["fighter_id"] == fb].iloc[-1].copy()
     today = pd.Timestamp.now().normalize()
@@ -98,14 +99,18 @@ def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
     up = up[up["fight_id"] == "UPCOMING"]
     Xp = build_matchup_matrix(up)[FEATURE_COLS].fillna(0)
     pa = float(platt.predict_proba((0.5 * lr.predict_proba(Xp)[:, 1] + 0.5 * xgb.predict_proba(Xp)[:, 1]).reshape(-1, 1))[:, 1][0])
+    if sn_a != sn_b:
+        pen = 0.30 if five_rnd else 0.22
+        logit = np.log(np.clip(pa, 1e-4, 1 - 1e-4) / np.clip(1 - pa, 1e-4, 1 - 1e-4)) + pen * (sn_b - sn_a)
+        pa = float(1.0 / (1.0 + np.exp(-logit)))
     pb = 1.0 - pa
     pma = xgb_m.predict_proba(Xp)[0]
     pmb = xgb_m.predict_proba(build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0))[0]
     return pa, pb, da, db, evaluate_market_edge(pa, da, db), evaluate_market_edge(pb, db, da), up[up["fighter_id"] == fa].iloc[0], up[up["fighter_id"] == fb].iloc[0], pma, pmb
 
-def render_side(col, name, rs, pw, ed, pm, dec_odds, book=""):
+def render_side(col, name, rs, pw, ed, pm, dec_odds, book="", sn=0):
     with col:
-        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}{f' ({book})' if book and book not in ('nan','Manual','None','') else ''}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}{f' ({book})' if book and book not in ('nan','Manual','None','') else ''}{' • Short Notice' if sn else ''}</div>", unsafe_allow_html=True)
         ph = fetch_photo(name)
         if ph:
             st.markdown(
@@ -148,7 +153,7 @@ def match_name(q: str) -> str | None:
 
 def render_debut_side(col, name, dec_odds, book=""):
     with col:
-        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}{f' ({book})' if book and book not in ('nan','Manual','None','') else ''}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='text-align:center;font-weight:700;font-size:1.05rem;color:#e2e8f0;margin-bottom:6px;'>Odds: {dec_odds:.2f}{f' ({book})' if book and book not in ('nan','Manual','None','') else ''}{' • Short Notice' if sn else ''}</div>", unsafe_allow_html=True)
         ph = fetch_photo(name)
         if ph: st.markdown(f'<div style="height:210px;width:100%;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(circle at 50% 85%, #2a1215 0%, #111318 75%);border:1px solid #2b3040;border-radius:12px;overflow:hidden;margin-bottom:8px;"><img src="{ph}" style="max-height:205px;max-width:100%;object-fit:contain;"></div>', unsafe_allow_html=True)
         else: st.markdown(f'<div style="height:210px;width:100%;display:flex;align-items:center;justify-content:center;background:#111318;border:1px solid #2b3040;border-radius:12px;margin-bottom:8px;"><div class="avatar-box">{"".join(w[0] for w in name.split()[:2]).upper()}</div></div>', unsafe_allow_html=True)
@@ -164,8 +169,9 @@ def render_bout_card(r):
         if not fa_q or not fb_q:
             ca, cb = st.columns(2); render_debut_side(ca, fa_raw, da, str(r.get("book_a",""))); render_debut_side(cb, fb_raw, db, str(r.get("book_b","")))
             st.caption("Model odds skipped: one or both fighters have no prior UFCStats history."); return
-        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, da, db, int(r.get("five_round", 0)))
-        ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da, str(r.get("book_a",""))); render_side(cb, fb_q, rb, pb, eb, pmb, db, str(r.get("book_b","")))
+        sna, snb = int(r.get("short_notice_a", 0)), int(r.get("short_notice_b", 0))
+        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, da, db, int(r.get("five_round", 0)), sna, snb)
+        ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da, str(r.get("book_a","")), sna); render_side(cb, fb_q, rb, pb, eb, pmb, db, str(r.get("book_b","")), snb)
         st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
 
 page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
@@ -179,7 +185,7 @@ if page == "Best Bets (+EV)":
     for _, r in cdf.iterrows():
         fa_q, fb_q = match_name(str(r["fighter_a"])), match_name(str(r["fighter_b"]))
         if not fa_q or not fb_q: continue
-        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, float(r["odds_a"]), float(r["odds_b"]), int(r.get("five_round", 0)))
+        pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, float(r["odds_a"]), float(r["odds_b"]), int(r.get("five_round", 0)), int(r.get("short_notice_a", 0)), int(r.get("short_notice_b", 0)))
         if int(ra["ufc_fights"]) < min_fights or int(rb["ufc_fights"]) < min_fights: continue
         for side, opp, pw, odds, ed, pm, rs, ro, bk in [
             (fa_q, fb_q, pa, da, ea, pma, ra, rb, str(r.get("book_a",""))), (fb_q, fa_q, pb, db, eb, pmb, rb, ra, str(r.get("book_b","")))
