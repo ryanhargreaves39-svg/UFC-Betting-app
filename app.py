@@ -229,3 +229,13 @@ elif page == "Single Matchup":
 elif page == "Bet Log & CLV" and LOG_FILE.exists():
     edl = st.data_editor(pd.read_csv(LOG_FILE), num_rows="dynamic", width="stretch")
     if st.button("Save Bet Log"): edl.to_csv(LOG_FILE, index=False); st.success("Saved!")
+    disp = edl.copy()
+    hc = disp["closing_odds_dec"].notna() & disp["opp_closing_odds_dec"].notna()
+    disp.loc[hc, "CLV %"] = ((1/disp.loc[hc,"closing_odds_dec"].astype(float)) / (1/disp.loc[hc,"closing_odds_dec"].astype(float) + 1/disp.loc[hc,"opp_closing_odds_dec"].astype(float)) - 1/disp.loc[hc,"odds_taken_dec"].astype(float)) * 100
+    hw = disp["won"].notna()
+    disp.loc[hw, "Profit (u)"] = (disp.loc[hw,"won"].astype(int)*(disp.loc[hw,"odds_taken_dec"].astype(float)-1) - (1-disp.loc[hw,"won"].astype(int))) * disp.loc[hw,"kelly_stake_pct"].astype(float)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Staked", f"{disp['kelly_stake_pct'].astype(float).sum():.2f}u")
+    c2.metric("Avg No-Vig CLV", f"{disp['CLV %'].mean():+.2f}%" if hc.any() else "Pending")
+    c3.metric("Net Profit", f"{disp['Profit (u)'].sum():+.2f}u" if hw.any() else "Pending")
+    st.dataframe(disp[["bet_fighter","odds_taken_dec","kelly_stake_pct","closing_odds_dec","CLV %","won","Profit (u)"]], width="stretch", hide_index=True)
