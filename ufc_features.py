@@ -21,7 +21,7 @@ REQUIRED_COLS = [
 FEATURE_COLS = [
     "elo_diff", "opp_tier_diff", "age_diff", "age_div_penalty_diff", "reach_diff", "height_diff",
     "net_strike_gap_diff", "td_gap_diff", "ctrl_pct_diff", "sub_att_diff",
-    "chin_risk_diff", "layoff_diff", "moved_up_diff", "style_matchup_win_diff",
+    "chin_risk_diff", "layoff_diff", "moved_up_diff", "style_matchup_win_diff", "ctrl_matchup_diff", "late_win_rate_diff", "cum_kd_abs_diff",
 ]
 
 
@@ -103,14 +103,29 @@ def build_fighter_history(df_fights: pd.DataFrame, ewma_span: int = 4) -> pd.Dat
     df["moved_down"] = (df["weight_lbs"] < prev_lbs).astype(float)
     layoff_days = pd.to_datetime(df["event_date"]).groupby(df["fighter_id"]).diff().dt.days.fillna(180.0).clip(7.0, 1095.0)
     df["log_layoff"] = np.log1p(layoff_days)
+    df["ring_rust_365"] = (layoff_days > 365).astype(float)
+    def _ls(w):
+        out, c = [], 0
+        for v in w: out.append(float(c)); c = 0 if v == 1 else c + 1
+        return out
+    df["loss_streak"] = g["win"].transform(_ls)
     stance_s = df["stance"].astype(str).str.lower() if "stance" in df.columns else pd.Series("orthodox", index=df.index)
     df["is_southpaw"] = stance_s.str.contains("southpaw").astype(float)
     df["ufc_fights"] = g.cumcount()
-    days = (pd.to_datetime(df["event_date"]) - pd.Timestamp("1970-01-01")).dt.days
-    df["fights_365d"] = days.groupby(df["fighter_id"]).transform(lambda x: [sum((0 < (x.iloc[i]-x.iloc[:i])) & ((x.iloc[i]-x.iloc[:i]) <= 365)) for i in range(len(x))]).astype(float)
-    days = (pd.to_datetime(df["event_date"]) - pd.Timestamp("1970-01-01")).dt.days
-    df["fights_365d"] = days.groupby(df["fighter_id"]).transform(lambda x: [sum((0 < (x.iloc[i]-x.iloc[:i])) & ((x.iloc[i]-x.iloc[:i]) <= 365)) for i in range(len(x))]).astype(float)
     df["cum_mins"] = g["fight_mins"].transform(lambda s: s.shift(1).cumsum()).fillna(0.0)
+    opp_c = df[["fight_id", "fighter_id", "ctrl_sec"]].rename(columns={"fighter_id": "opp_id", "ctrl_sec": "opp_ctrl_sec"})
+    df = df.merge(opp_c, on=["fight_id", "opp_id"], how="left")
+    df["ctrl_abs_pct"] = (df["opp_ctrl_sec"].fillna(0.0) / (df["fight_mins"] * 60.0).clip(lower=1.0)).clip(0, 1)
+    df["pre_ctrl_abs_pct"] = bayesian_shrink(df.groupby("fighter_id")["ctrl_abs_pct"].transform(lambda x: x.shift(1).ewm(span=ewma_span, min_periods=1).mean()).fillna(0.15), df["cum_mins"], pd.Series(0.15, index=df.index), prior_weight=25.0)
+    late = (df["fight_mins"] > 5.0).astype(float)
+    lw = (df["win"] * late).groupby(df["fighter_id"]).transform(lambda x: x.shift(1).cumsum()).fillna(0.0)
+    lf = late.groupby(df["fighter_id"]).transform(lambda x: x.shift(1).cumsum()).fillna(0.0)
+    df["pre_late_win_rate"] = (lw + 3.0 * 0.50) / (lf + 3.0)
+    df["cum_kd_abs"] = np.log1p(df.groupby("fighter_id")["kd_absorbed"].transform(lambda x: x.shift(1).cumsum()).fillna(0.0))
+    days = (pd.to_datetime(df["event_date"]) - pd.Timestamp("1970-01-01")).dt.days
+    df["fights_365d"] = days.groupby(df["fighter_id"]).transform(lambda x: [sum((0 < (x.iloc[i]-x.iloc[:i])) & ((x.iloc[i]-x.iloc[:i]) <= 365)) for i in range(len(x))]).astype(float)
+    days = (pd.to_datetime(df["event_date"]) - pd.Timestamp("1970-01-01")).dt.days
+    df["fights_365d"] = days.groupby(df["fighter_id"]).transform(lambda x: [sum((0 < (x.iloc[i]-x.iloc[:i])) & ((x.iloc[i]-x.iloc[:i]) <= 365)) for i in range(len(x))]).astype(float)
     div_priors = df.groupby("weight_class")[stat_cols].transform("median")
 
     for col in stat_cols:
@@ -186,6 +201,9 @@ def build_matchup_matrix(df_hist: pd.DataFrame) -> pd.DataFrame:
             - m["pre_td_att_15m_B"] * m["pre_td_acc_B"] * (1.0 - m["pre_td_def_A"])
         ),
         "ctrl_pct_diff": m["pre_ctrl_pct_A"] - m["pre_ctrl_pct_B"],
+        "ctrl_matchup_diff": (m["pre_ctrl_pct_A"]*m["pre_ctrl_abs_pct_B"]) - (m["pre_ctrl_pct_B"]*m["pre_ctrl_abs_pct_A"]),
+        "late_win_rate_diff": m["pre_late_win_rate_A"] - m["pre_late_win_rate_B"],
+        "cum_kd_abs_diff": m["cum_kd_abs_A"] - m["cum_kd_abs_B"],
         "sub_att_diff": m["pre_sub_att_15m_A"] - m["pre_sub_att_15m_B"],
         "five_round_cardio_diff": m["is_five_round"] * (m["pre_cardio_ratio_A"] - m["pre_cardio_ratio_B"]),
         "cardio_diff": m["pre_cardio_ratio_A"] - m["pre_cardio_ratio_B"],
@@ -200,6 +218,8 @@ def build_matchup_matrix(df_hist: pd.DataFrame) -> pd.DataFrame:
         "moved_up_diff": m["moved_up_A"] - m["moved_up_B"],
         "moved_down_diff": m["moved_down_A"] - m["moved_down_B"],
         "layoff_diff": m["log_layoff_A"] - m["log_layoff_B"],
+        "ring_rust_365_diff": m["ring_rust_365_A"] - m["ring_rust_365_B"],
+        "loss_streak_diff": m["loss_streak_A"] - m["loss_streak_B"],
         "open_stance_edge": (m["is_southpaw_A"] * (1.0 - m["is_southpaw_B"])) - (m["is_southpaw_B"] * (1.0 - m["is_southpaw_A"])),
     })
     features["net_strike_gap_diff"] = features["eff_strike_gap_A"] - features["eff_strike_gap_B"]
