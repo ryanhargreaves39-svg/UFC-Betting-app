@@ -101,7 +101,7 @@ def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
     pb = 1.0 - pa
     pma = xgb_m.predict_proba(Xp)[0]
     pmb = xgb_m.predict_proba(build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0))[0]
-    return pa, pb, da, db, evaluate_market_edge(pa, da, db), evaluate_market_edge(pb, db, da), up[up["fighter_id"] == fa].iloc[0], up[up["fighter_id"] == fb].iloc[0], pma, pmb
+    return pa, pb, da, db, evaluate_market_edge(pa, da, db, ufc_fights_a=int(up[up["fighter_id"]==fa].iloc[0]["ufc_fights"]), ufc_fights_b=int(up[up["fighter_id"]==fb].iloc[0]["ufc_fights"])), evaluate_market_edge(pb, db, da, ufc_fights_a=int(up[up["fighter_id"]==fb].iloc[0]["ufc_fights"]), ufc_fights_b=int(up[up["fighter_id"]==fa].iloc[0]["ufc_fights"])), up[up["fighter_id"] == fa].iloc[0], up[up["fighter_id"] == fb].iloc[0], pma, pmb
 
 def render_side(col, name, rs, pw, ed, pm, dec_odds, book=""):
     with col:
@@ -166,6 +166,7 @@ def render_bout_card(r):
             st.caption("Model odds skipped: one or both fighters have no prior UFCStats history."); return
         pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa_q, fb_q, da, db, int(r.get("five_round", 0)))
         ca, cb = st.columns(2); render_side(ca, fa_q, ra, pa, ea, pma, da, str(r.get("book_a",""))); render_side(cb, fb_q, rb, pb, eb, pmb, db, str(r.get("book_b","")))
+        p_dec = float(pa * pma[2] + pb * pmb[2]); st.caption(f"Fair Props — Inside the Distance: **${1/max(0.01,1-p_dec):.2f}** ({(1-p_dec)*100:.0f}%) • Goes the Distance: **${1/max(0.01,p_dec):.2f}** ({p_dec*100:.0f}%)")
         st.progress(pa, text=f"{fa_q} {pa*100:.1f}% — {pb*100:.1f}% {fb_q}")
 
 page = st.radio("Page", ["Best Bets (+EV)", "Main Card", "Prelims", "Single Matchup", "Bet Log & CLV"], horizontal=True, label_visibility="collapsed")
@@ -224,6 +225,7 @@ elif page == "Single Matchup":
     if fa != fb:
         pa, pb, da, db, ea, eb, ra, rb, pma, pmb = score_bout(fa, fb, oa, ob, f5)
         ca, cb = st.columns(2); render_side(ca, fa, ra, pa, ea, pma, da); render_side(cb, fb, rb, pb, eb, pmb, db)
+        p_dec = float(pa * pma[2] + pb * pmb[2]); st.caption(f"Fair Props — Inside the Distance: **${1/max(0.01,1-p_dec):.2f}** ({(1-p_dec)*100:.0f}%) • Goes the Distance: **${1/max(0.01,p_dec):.2f}** ({p_dec*100:.0f}%)")
         st.progress(pa, text=f"{fa} {pa*100:.1f}% — {pb*100:.1f}% {fb}")
         if st.button("Log +EV Bet", type="primary") and (ea["bet_signal"] or eb["bet_signal"]): log_bet_if_signal(fa, fb, pa, pb, da, db, ea, eb); st.success("Logged!")
 elif page == "Bet Log & CLV" and LOG_FILE.exists():

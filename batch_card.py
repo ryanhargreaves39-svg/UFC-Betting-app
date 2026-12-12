@@ -59,8 +59,11 @@ def score_card(card_csv: str, data_csv: str, log_bets: bool = True) -> None:
         pick_edge = ea if pick_a else eb
         pick_odds = da if pick_a else db
 
-        Xp_side = Xp if pick_a else build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0)
-        pm = xgb_m.predict_proba(Xp_side)[0]
+        pma = xgb_m.predict_proba(Xp)[0]
+        pmb = xgb_m.predict_proba(build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0))[0]
+        pm = pma if pick_a else pmb
+        p_dec = float(pa * pma[2] + pb * pmb[2])
+        fair_itd, fair_dec = round(1.0 / max(0.01, 1.0 - p_dec), 2), round(1.0 / max(0.01, p_dec), 2)
         top_method = ["KO/TKO", "Sub", "Dec"][int(pm.argmax())]
 
         results.append({
@@ -72,7 +75,7 @@ def score_card(card_csv: str, data_csv: str, log_bets: bool = True) -> None:
             "edge_%": round(pick_edge["edge_A"] * 100, 1),
             "kelly_%": pick_edge["kelly_stake_pct"],
             "bet": "BET" if pick_edge["bet_signal"] else "PASS",
-            "top_method": f"{top_method} ({pm.max()*100:.0f}%)",
+            "top_method": f"{top_method} ({pm.max()*100:.0f}%)", "fair_itd": fair_itd, "fair_dec": fair_dec,
         })
 
     if results:
