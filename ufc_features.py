@@ -21,7 +21,7 @@ REQUIRED_COLS = [
 FEATURE_COLS = [
     "elo_diff", "opp_tier_diff", "age_diff", "age_div_penalty_diff", "reach_diff", "height_diff",
     "net_strike_gap_diff", "td_gap_diff", "ctrl_pct_diff", "sub_att_diff",
-    "chin_risk_diff", "layoff_diff", "style_matchup_win_diff",
+    "chin_risk_diff", "layoff_diff", "moved_up_diff", "style_matchup_win_diff",
 ]
 
 
@@ -106,6 +106,10 @@ def build_fighter_history(df_fights: pd.DataFrame, ewma_span: int = 4) -> pd.Dat
     stance_s = df["stance"].astype(str).str.lower() if "stance" in df.columns else pd.Series("orthodox", index=df.index)
     df["is_southpaw"] = stance_s.str.contains("southpaw").astype(float)
     df["ufc_fights"] = g.cumcount()
+    days = (pd.to_datetime(df["event_date"]) - pd.Timestamp("1970-01-01")).dt.days
+    df["fights_365d"] = days.groupby(df["fighter_id"]).transform(lambda x: [sum((0 < (x.iloc[i]-x.iloc[:i])) & ((x.iloc[i]-x.iloc[:i]) <= 365)) for i in range(len(x))]).astype(float)
+    days = (pd.to_datetime(df["event_date"]) - pd.Timestamp("1970-01-01")).dt.days
+    df["fights_365d"] = days.groupby(df["fighter_id"]).transform(lambda x: [sum((0 < (x.iloc[i]-x.iloc[:i])) & ((x.iloc[i]-x.iloc[:i]) <= 365)) for i in range(len(x))]).astype(float)
     df["cum_mins"] = g["fight_mins"].transform(lambda s: s.shift(1).cumsum()).fillna(0.0)
     div_priors = df.groupby("weight_class")[stat_cols].transform("median")
 
@@ -184,6 +188,10 @@ def build_matchup_matrix(df_hist: pd.DataFrame) -> pd.DataFrame:
         "ctrl_pct_diff": m["pre_ctrl_pct_A"] - m["pre_ctrl_pct_B"],
         "sub_att_diff": m["pre_sub_att_15m_A"] - m["pre_sub_att_15m_B"],
         "five_round_cardio_diff": m["is_five_round"] * (m["pre_cardio_ratio_A"] - m["pre_cardio_ratio_B"]),
+        "cardio_diff": m["pre_cardio_ratio_A"] - m["pre_cardio_ratio_B"],
+        "fights_365d_diff": m["fights_365d_A"] - m["fights_365d_B"],
+        "cardio_diff": m["pre_cardio_ratio_A"] - m["pre_cardio_ratio_B"],
+        "fights_365d_diff": m["fights_365d_A"] - m["fights_365d_B"],
         "style_matchup_win_diff": m["pre_win_rate_vs_opp_style_A"] - m["pre_win_rate_vs_opp_style_B"],
         "elo_diff": m["opp_pre_elo_B"] - m["opp_pre_elo_A"],
         "opp_tier_diff": m["pre_opp_tier_A"] - m["pre_opp_tier_B"],
@@ -201,7 +209,10 @@ def build_matchup_matrix(df_hist: pd.DataFrame) -> pd.DataFrame:
 
 
 def walk_forward_train_and_eval(df_fights: pd.DataFrame, min_train_events: int = 10,
-                                lr_weight: float = 0.5) -> pd.DataFrame:
+                                lr_weight: float = 0.5, lookback_years: int = 5) -> pd.DataFrame:
+    if lookback_years and len(df_fights) > 500:
+        cut = pd.to_datetime(df_fights["event_date"]).max() - pd.DateOffset(years=lookback_years)
+        df_fights = df_fights[pd.to_datetime(df_fights["event_date"]) >= cut].reset_index(drop=True)
     df_hist = build_fighter_history(df_fights)
     event_dates = np.sort(df_hist["event_date"].unique())
     if len(event_dates) <= min_train_events:
