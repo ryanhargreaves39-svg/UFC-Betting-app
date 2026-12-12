@@ -19,7 +19,7 @@ REQUIRED_COLS = [
 ]
 
 FEATURE_COLS = [
-    "elo_diff", "age_diff", "age_div_penalty_diff", "reach_diff", "height_diff",
+    "elo_diff", "opp_tier_diff", "age_diff", "age_div_penalty_diff", "reach_diff", "height_diff",
     "net_strike_gap_diff", "td_gap_diff", "ctrl_pct_diff", "sub_att_diff",
     "chin_risk_diff", "layoff_diff", "style_matchup_win_diff",
 ]
@@ -115,6 +115,8 @@ def build_fighter_history(df_fights: pd.DataFrame, ewma_span: int = 4) -> pd.Dat
         df[f"pre_{col}"] = bayesian_shrink(ewm_filled, df["cum_mins"], div_priors[col], prior_weight=25.0)
 
     ewm_win = g["win"].transform(lambda s: s.shift(1).ewm(span=6, min_periods=1).mean()).fillna(0.50)
+    df["pre_opp_tier"] = bayesian_shrink(g["opp_pre_elo"].transform(lambda s: s.shift(1).ewm(span=6, min_periods=1).mean()).fillna(1500.0), df["ufc_fights"], pd.Series(1500.0, index=df.index), prior_weight=3.0)
+    df["pre_q_win_rate"] = bayesian_shrink((df["win"]*(df["opp_pre_elo"]/1500.0)).groupby(df["fighter_id"]).transform(lambda s: s.shift(1).ewm(span=6, min_periods=1).mean()).fillna(0.50), df["ufc_fights"], pd.Series(0.50, index=df.index), prior_weight=3.0)
     df["pre_win_rate"] = bayesian_shrink(ewm_win, df["ufc_fights"], pd.Series(0.50, index=df.index), prior_weight=3.0)
 
     m_str = df["method"].astype(str).str.upper() if "method" in df.columns else pd.Series("DEC", index=df.index)
@@ -184,6 +186,8 @@ def build_matchup_matrix(df_hist: pd.DataFrame) -> pd.DataFrame:
         "five_round_cardio_diff": m["is_five_round"] * (m["pre_cardio_ratio_A"] - m["pre_cardio_ratio_B"]),
         "style_matchup_win_diff": m["pre_win_rate_vs_opp_style_A"] - m["pre_win_rate_vs_opp_style_B"],
         "elo_diff": m["opp_pre_elo_B"] - m["opp_pre_elo_A"],
+        "opp_tier_diff": m["pre_opp_tier_A"] - m["pre_opp_tier_B"],
+        "q_win_rate_diff": m["pre_q_win_rate_A"] - m["pre_q_win_rate_B"],
         "win_rate_diff": m["pre_win_rate_A"] - m["pre_win_rate_B"],
         "moved_up_diff": m["moved_up_A"] - m["moved_up_B"],
         "moved_down_diff": m["moved_down_A"] - m["moved_down_B"],
