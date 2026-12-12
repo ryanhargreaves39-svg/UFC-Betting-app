@@ -46,7 +46,8 @@ def score_card(card_csv: str, data_csv: str, log_bets: bool = True) -> None:
         p_raw = 0.5 * lr.predict_proba(Xp)[:, 1] + 0.5 * xgb.predict_proba(Xp)[:, 1]
         pa = float(platt.predict_proba(p_raw.reshape(-1, 1))[:, 1][0])
         pb = 1.0 - pa
-        ea, eb = evaluate_market_edge(pa, da, db), evaluate_market_edge(pb, db, da)
+        nfa, nfb = int(up[up["fighter_id"]==fa].iloc[0]["ufc_fights"]), int(up[up["fighter_id"]==fb].iloc[0]["ufc_fights"])
+        ea, eb = evaluate_market_edge(pa, da, db, ufc_fights_a=nfa, ufc_fights_b=nfb), evaluate_market_edge(pb, db, da, ufc_fights_a=nfb, ufc_fights_b=nfa)
 
         if log_bets:
             log_bet_if_signal(fa, fb, pa, pb, da, db, ea, eb)

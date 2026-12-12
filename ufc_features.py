@@ -264,17 +264,21 @@ def walk_forward_train_and_eval(df_fights: pd.DataFrame, min_train_events: int =
 
 
 def evaluate_market_edge(model_prob_a: float, dec_odds_a: float, dec_odds_b: float,
-                         min_edge: float = 0.04, kelly_fraction: float = 0.25) -> dict:
+                         min_edge: float = 0.04, kelly_fraction: float = 0.25,
+                         model_weight: float = 0.70, ufc_fights_a: int = 4, ufc_fights_b: int = 4) -> dict:
     raw_a, raw_b = 1.0 / dec_odds_a, 1.0 / dec_odds_b
     no_vig_a = raw_a / (raw_a + raw_b)
-    edge_a = model_prob_a - no_vig_a
+    blend_a = model_weight * model_prob_a + (1.0 - model_weight) * no_vig_a
+    edge_a = blend_a - no_vig_a
     b = dec_odds_a - 1.0
-    full_kelly = max(0.0, (b * model_prob_a - (1.0 - model_prob_a)) / b)
-    stake_pct = min(0.03, full_kelly * kelly_fraction) if edge_a >= min_edge else 0.0
+    full_kelly = max(0.0, (b * blend_a - (1.0 - blend_a)) / b)
+    scale = max(0.35, min(1.0, min(ufc_fights_a, ufc_fights_b) / 4.0))
+    ok = (edge_a >= min_edge) and (min(ufc_fights_a, ufc_fights_b) >= 3)
+    stake_pct = min(0.03, full_kelly * kelly_fraction * scale) if ok else 0.0
     return {
         "no_vig_prob_A": round(no_vig_a, 4),
         "edge_A": round(edge_a, 4),
-        "bet_signal": edge_a >= min_edge,
+        "bet_signal": ok,
         "kelly_stake_pct": round(stake_pct * 100, 2),
     }
 
