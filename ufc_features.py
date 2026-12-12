@@ -308,7 +308,7 @@ def evaluate_market_edge(model_prob_a: float, dec_odds_a: float, dec_odds_b: flo
     b = dec_odds_a - 1.0
     full_kelly = max(0.0, (b * blend_a - (1.0 - blend_a)) / b)
     scale = max(0.35, min(1.0, min(ufc_fights_a, ufc_fights_b) / 4.0))
-    ok = (edge_a >= min_edge) and (min(ufc_fights_a, ufc_fights_b) >= 3)
+    ok = (edge_a >= min_edge) and (min(ufc_fights_a, ufc_fights_b) >= 3) and (abs(model_prob_a - no_vig_a) <= 0.25)
     stake_pct = min(0.03, full_kelly * kelly_fraction * scale) if ok else 0.0
     return {
         "no_vig_prob_A": round(no_vig_a, 4),
