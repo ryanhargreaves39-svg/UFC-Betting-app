@@ -132,7 +132,7 @@ def run(csv_path: str, qa: str, qb: str, oa: float, ob: float, five_rnd: int, re
     up = clust[clust["fight_id"] == "UPCOMING"]
     up_m = build_matchup_matrix(up)
     Xp = up_m[FEATURE_COLS].fillna(0)
-    p_raw = 0.5 * lr.predict_proba(Xp)[:, 1] + 0.5 * xgb.predict_proba(Xp)[:, 1]
+    p_raw = 0.6 * lr.predict_proba(Xp)[:, 1] + 0.4 * xgb.predict_proba(Xp)[:, 1]
     pa = float(platt.predict_proba(p_raw.reshape(-1, 1))[:, 1][0])
     pb = 1.0 - pa
 

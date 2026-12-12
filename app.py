@@ -97,7 +97,7 @@ def score_bout(fa: str, fb: str, oa: float, ob: float, five_rnd: int):
     up = fit_predict_style_history(hist, build_fighter_history(pd.concat([df_sub, pd.DataFrame([la, lb])], ignore_index=True)))
     up = up[up["fight_id"] == "UPCOMING"]
     Xp = build_matchup_matrix(up)[FEATURE_COLS].fillna(0)
-    pa = float(platt.predict_proba((0.5 * lr.predict_proba(Xp)[:, 1] + 0.5 * xgb.predict_proba(Xp)[:, 1]).reshape(-1, 1))[:, 1][0])
+    pa = float(platt.predict_proba((0.6 * lr.predict_proba(Xp)[:, 1] + 0.4 * xgb.predict_proba(Xp)[:, 1]).reshape(-1, 1))[:, 1][0])
     pb = 1.0 - pa
     pma = xgb_m.predict_proba(Xp)[0]
     pmb = xgb_m.predict_proba(build_matchup_matrix(up.iloc[::-1])[FEATURE_COLS].fillna(0))[0]

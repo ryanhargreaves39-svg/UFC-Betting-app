@@ -43,7 +43,7 @@ def score_card(card_csv: str, data_csv: str, log_bets: bool = True) -> None:
         up = clust[clust["fight_id"] == "UPCOMING"]
         Xp = build_matchup_matrix(up)[FEATURE_COLS].fillna(0)
 
-        p_raw = 0.5 * lr.predict_proba(Xp)[:, 1] + 0.5 * xgb.predict_proba(Xp)[:, 1]
+        p_raw = 0.6 * lr.predict_proba(Xp)[:, 1] + 0.4 * xgb.predict_proba(Xp)[:, 1]
         pa = float(platt.predict_proba(p_raw.reshape(-1, 1))[:, 1][0])
         pb = 1.0 - pa
         nfa, nfb = int(up[up["fighter_id"]==fa].iloc[0]["ufc_fights"]), int(up[up["fighter_id"]==fb].iloc[0]["ufc_fights"])
