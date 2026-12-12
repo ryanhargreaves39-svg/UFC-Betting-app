@@ -19,7 +19,7 @@ REQUIRED_COLS = [
 ]
 
 FEATURE_COLS = [
-    "elo_diff", "age_diff", "age_35_plus_diff", "reach_diff", "height_diff",
+    "elo_diff", "age_diff", "age_div_penalty_diff", "reach_diff", "height_diff",
     "net_strike_gap_diff", "td_gap_diff", "ctrl_pct_diff", "sub_att_diff",
     "chin_risk_diff", "layoff_diff", "style_matchup_win_diff",
 ]
@@ -117,6 +117,10 @@ def build_fighter_history(df_fights: pd.DataFrame, ewma_span: int = 4) -> pd.Dat
     ewm_win = g["win"].transform(lambda s: s.shift(1).ewm(span=6, min_periods=1).mean()).fillna(0.50)
     df["pre_win_rate"] = bayesian_shrink(ewm_win, df["ufc_fights"], pd.Series(0.50, index=df.index), prior_weight=3.0)
 
+    m_str = df["method"].astype(str).str.upper() if "method" in df.columns else pd.Series("DEC", index=df.index)
+    for col, cond, pr in [("ko_win", (df["win"]==1)&(m_str=="KO"), 0.18), ("ko_loss", (df["win"]==0)&(m_str=="KO"), 0.18), ("sub_win", (df["win"]==1)&(m_str=="SUB"), 0.10), ("sub_loss", (df["win"]==0)&(m_str=="SUB"), 0.10)]:
+        ewm = cond.astype(float).groupby(df["fighter_id"]).transform(lambda x: x.shift(1).ewm(span=8, min_periods=1).mean()).fillna(pr)
+        df[f"pre_{col}_rate"] = bayesian_shrink(ewm, df["ufc_fights"], pd.Series(pr, index=df.index), prior_weight=4.0)
     return df
 
 
@@ -162,6 +166,9 @@ def build_matchup_matrix(df_hist: pd.DataFrame) -> pd.DataFrame:
         "reach_diff": m["reach_in_A"] - m["reach_in_B"],
         "age_diff": m["age_A"] - m["age_B"],
         "age_35_plus_diff": np.maximum(0, m["age_A"] - 34) - np.maximum(0, m["age_B"] - 34),
+        "age_div_penalty_diff": np.maximum(0, m["age_A"] - np.where(m["weight_lbs_A"]<=145, 31.0, np.where(m["weight_lbs_A"]<=185, 33.0, 36.0))) - np.maximum(0, m["age_B"] - np.where(m["weight_lbs_A"]<=145, 31.0, np.where(m["weight_lbs_A"]<=185, 33.0, 36.0))),
+        "ko_finish_vs_ko_vuln": (m["pre_ko_win_rate_A"]*m["pre_ko_loss_rate_B"]) - (m["pre_ko_win_rate_B"]*m["pre_ko_loss_rate_A"]),
+        "sub_finish_vs_sub_vuln": (m["pre_sub_win_rate_A"]*m["pre_sub_loss_rate_B"]) - (m["pre_sub_win_rate_B"]*m["pre_sub_loss_rate_A"]),
         "exp_fights_diff": m["ufc_fights_A"] - m["ufc_fights_B"],
         "eff_strike_gap_A": m["pre_slpm_att_A"] * m["pre_str_acc_A"] * (1.0 - m["pre_str_def_B"]),
         "eff_strike_gap_B": m["pre_slpm_att_B"] * m["pre_str_acc_B"] * (1.0 - m["pre_str_def_A"]),
